@@ -39,22 +39,50 @@ func save(list []Expense) error {
 	return os.WriteFile(filename, data, 0644)
 }
 
-func xxxHandler(w http.ResponseWriter, r *http.Request) {
-	list, err := load()
-	if err != nil {
-		http.Error(w, "failed to load", http.StatusInternalServerError)
-		return
+func expenseHandler(w http.ResponseWriter, r *http.Request) {
+
+	switch r.Method {
+	case http.MethodGet:
+		list, err := load()
+		if err != nil {
+			http.Error(w, "fail to load", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(list)
+	case http.MethodPost:
+		var e Expense
+		err := json.NewDecoder(r.Body).Decode(&e)
+		if err != nil {
+			http.Error(w, "Decode err:", http.StatusBadRequest)
+			return
+		}
+		if e.Amount <= 0 {
+			http.Error(w, "Amounr<0:", http.StatusBadRequest)
+			return
+		}
+		list, err := load()
+		if err != nil {
+			http.Error(w, "Load err:", http.StatusInternalServerError)
+			return
+		}
+		list = append(list, e)
+		err = save(list)
+		if err != nil {
+			http.Error(w, "Save err:", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(e)
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(list)
 }
 
 func main() {
-	http.HandleFunc("/xxx", xxxHandler)
-
-	fmt.Println("listening on :8080")
+	http.HandleFunc("/expense", expenseHandler)
+	fmt.Println("listen on :8080")
 	err := http.ListenAndServe(":8080", nil)
 	if err != nil {
-		fmt.Println("server error:", err)
+		fmt.Println("server Error:", err)
 	}
 }
