@@ -14,6 +14,10 @@ type Expense struct {
 	Amount   float64
 	Category string
 }
+type TotalResponse struct {
+	Category string
+	Total    float64
+}
 
 func load() ([]Expense, error) {
 	raw, err := os.ReadFile(filename)
@@ -37,6 +41,47 @@ func save(list []Expense) error {
 		return err
 	}
 	return os.WriteFile(filename, data, 0644)
+}
+
+func total(list []Expense) float64 {
+	var count float64 = 0
+	for _, pointer := range list {
+		count += pointer.Amount
+	}
+	return count
+}
+
+func totalByCategory(list []Expense, category string) float64 {
+	var count float64 = 0
+	for _, pointer := range list {
+		if pointer.Category == category {
+			count += pointer.Amount
+		}
+	}
+	return count
+}
+func totalHandler(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		list, err := load()
+		if err != nil {
+			http.Error(w, "Load Err:", 500)
+			return
+		}
+		category := r.URL.Query().Get("category")
+		var sum float64
+		if category == "" {
+			sum = total(list)
+			category = "all"
+		} else {
+			sum = totalByCategory(list, category)
+		}
+		resp := TotalResponse{Category: category, Total: sum}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	default:
+		http.Error(w, "NO MethodGET:", 405)
+	}
 }
 
 func expenseHandler(w http.ResponseWriter, r *http.Request) {
@@ -75,11 +120,15 @@ func expenseHandler(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(e)
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}
+
 }
 
 func main() {
-	http.HandleFunc("/expense", expenseHandler)
+	http.HandleFunc("/expenses", expenseHandler)
+	http.HandleFunc("/expenses/total", totalHandler)
 	fmt.Println("listen on :8080")
 	err := http.ListenAndServe(":8080", nil)
 	if err != nil {
